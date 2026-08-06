@@ -40,14 +40,14 @@ button{font-family:inherit}
 .lbl.show{fill:#fff8e6}
 .lbl.iso-lit{fill:rgba(246,236,212,.9)}
 g.cnames{font-size:calc(1px / var(--zn))}
-.cname{font-family:'Fraunces',Georgia,serif;font-weight:600;text-transform:uppercase;letter-spacing:.16em;text-anchor:middle;
-  fill:rgba(238,230,211,.34);stroke:rgba(12,20,36,.72);stroke-width:.14em;paint-order:stroke fill;cursor:pointer;user-select:none;transition:fill .15s}
-svg[data-z="mid"] .cname{fill:rgba(238,230,211,.24)}
-svg[data-z="near"] .cname{fill:rgba(238,230,211,.13)}
+.cname{font-family:'Fraunces',Georgia,serif;font-weight:600;text-transform:uppercase;letter-spacing:.13em;text-anchor:middle;
+  fill:rgba(238,230,211,.56);stroke:rgba(10,17,31,.9);stroke-width:.16em;stroke-linejoin:round;paint-order:stroke fill;cursor:pointer;user-select:none;transition:fill .15s}
+svg[data-z="mid"] .cname{fill:rgba(238,230,211,.46)}
+svg[data-z="near"] .cname{fill:rgba(238,230,211,.36)}
 svg[data-z="mid"] .link{stroke:rgba(238,230,211,.09)} svg[data-z="mid"] .link.x{stroke:rgba(238,230,211,.045)}
 svg[data-z="near"] .link{stroke:rgba(238,230,211,.07)} svg[data-z="near"] .link.x{stroke:rgba(238,230,211,.03)}
-.cname:hover,.cname.hot{fill:rgba(238,230,211,.85) !important}
-.cname.unch{font-style:italic;letter-spacing:.12em;fill:rgba(139,147,166,.4)}
+.cname:hover,.cname.hot{fill:rgba(246,236,212,.95) !important}
+.cname.unch{font-style:italic;letter-spacing:.1em;fill:rgba(139,147,166,.5)}
 .halo{fill:none;stroke:var(--gold);stroke-width:1.6;pointer-events:none;opacity:0;vector-effect:non-scaling-stroke}
 .halo.on{opacity:1;animation:pulse 1.8s ease-out infinite}
 @keyframes pulse{0%{stroke-opacity:.95;transform:scale(1)}100%{stroke-opacity:0;transform:scale(2.6)}}
@@ -294,16 +294,28 @@ const linkSel = gLinks.selectAll('line').data(edges).join('line')
   .attr('class', e => 'link' + (books[e[0]].c !== books[e[1]].c ? ' x' : ''))
   .attr('x1', e => books[e[0]].x).attr('y1', e => books[e[0]].y).attr('x2', e => books[e[1]].x).attr('y2', e => books[e[1]].y);
 
-const nameSel = gNames.selectAll('text').data(cons.filter(c => c.labeled)).join('text')
+const consLabeled = cons.filter(c => c.labeled);
+consLabeled.forEach(c => {
+  c.fs = c.unch ? 12 : 10 + Math.sqrt(c.size) * 1.15;          // em, against g.cnames' 1px/--zn base
+  const mem = books.filter(b => b.c === c.id); c.mem = mem;
+  const pct = (arr, p) => arr[Math.max(0, Math.min(arr.length - 1, Math.round(p * (arr.length - 1))))];
+  const xs = mem.map(b => b.x).sort((a, b) => a - b), ys = mem.map(b => b.y).sort((a, b) => a - b);
+  const trim = mem.length >= 10 ? 0.06 : 0;
+  c.bx0 = pct(xs, trim); c.bx1 = pct(xs, 1 - trim); c.by0 = pct(ys, trim); c.by1 = pct(ys, 1 - trim);
+  c.px = c.cx; c.py = c.cy; c.pp = -1;
+});
+consLabeled.sort((a, b) => b.size - a.size);
+const nameSel = gNames.selectAll('text').data(consLabeled).join('text')
   .attr('class', c => 'cname' + (c.unch ? ' unch' : ''))
   .attr('x', c => c.cx).attr('y', c => c.cy)
-  .style('font-size', c => (c.unch ? 13 : 11 + Math.sqrt(c.size) * 1.65) + 'em')
+  .style('font-size', c => c.fs + 'em')
   .each(function(c) {
-    const t = d3.select(this); const lines = c.name.map(s => s.toUpperCase());
-        lines.forEach((ln, i) => t.append('tspan').attr('x', c.cx).attr('dy', i === 0 ? (-(lines.length - 1) * 0.55 + 0.35) + 'em' : '1.1em').text(ln));
+    const t = d3.select(this); const lines = c.name.map(s => s.toUpperCase()); c.nlines = lines.length;
+    lines.forEach((ln, i) => t.append('tspan').attr('x', c.cx).attr('dy', i === 0 ? (-(lines.length - 1) * 0.53 + 0.36) + 'em' : '1.06em').text(ln));
   })
   .on('mouseenter', (ev, c) => hoverCons(c, true)).on('mouseleave', (ev, c) => hoverCons(c, false))
   .on('click', (ev, c) => { ev.stopPropagation(); isolateCons(c); });
+const nameNodes = nameSel.nodes();
 nameSel.append('title').text(c => c.unch ? 'Books with no genre links to anything else here' : consName(c) + ' — ' + c.size + ' books. Click to isolate.');
 
 const nodeSel = gNodes.selectAll('path').data(books).join('path')
@@ -355,7 +367,33 @@ function declutter() {
   const add = (r) => cellsOf(r[0], r[1], r[2], r[3], key => { let arr = grid.get(key); if (!arr) grid.set(key, arr = []); arr.push(r); return false; });
   const live = books.filter(b => !b.gone && !b.isoOff);
   // stars as obstacles (slightly shrunk so labels may graze their edges)
-  for (const b of live) { const hs = b.rad * nodeScale * k * 0.72; const X = b.x * k, Y = b.y * k; add([X - hs, Y - hs, X + hs, Y + hs]); }
+  for (const b of live) { const hs = b.rad * nodeScale * k * 0.72; const X = b.x * k, Y = b.y * k; add([X - hs, Y - hs, X + hs, Y + hs, 0]); }
+  // constellation names: try above / below / right / left of the cluster's box (and its centre as a last resort),
+  // keep whichever covers the fewest stars and no other name; titles placed afterwards flow around them.
+  const count = (r) => { let n = 0, clash = false; const seen = new Set(); cellsOf(r[0], r[1], r[2], r[3], key => { const arr = grid.get(key); if (!arr) return false; for (const o of arr) { if (seen.has(o)) continue; seen.add(o); if (r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]) { if (o[4] === 1) clash = true; else n++; } } return false; }); return clash ? 1e9 : n; };
+  const gap = 5;
+  nameNodes.forEach((el, idx) => {
+    const c = consLabeled[idx];
+    if (el.classList.contains('gone')) return;
+    const bb = el.getBBox(); const w = bb.width * k, h = bb.height * k;
+    if (!(w > 0)) return;
+    const B0 = c.bx0 * k, B1 = c.by0 * k, B2 = c.bx1 * k, B3 = c.by1 * k, mx = (B0 + B2) / 2, my = (B1 + B3) / 2;
+    const cands = [
+      [mx - w / 2, B1 - gap - h, mx + w / 2, B1 - gap],
+      [mx - w / 2, B3 + gap, mx + w / 2, B3 + gap + h],
+      [B2 + gap, my - h / 2, B2 + gap + w, my + h / 2],
+      [B0 - gap - w, my - h / 2, B0 - gap, my + h / 2],
+      [c.cx * k - w / 2, c.cy * k - h / 2, c.cx * k + w / 2, c.cy * k + h / 2],
+    ];
+    let best = 0, bestScore = Infinity;
+    cands.forEach((r, p) => { const s = count(r) + (p === 4 ? 4 : p * 0.15); if (s < bestScore) { bestScore = s; best = p; } });
+    const r = cands[best]; r[4] = 1; add(r);
+    const nx = (r[0] + r[2]) / 2 / k, ny = (r[1] + r[3]) / 2 / k + (bb.height / 2 - (bb.y + bb.height - (+el.getAttribute('y') || 0))) ; // keep the block visually centred on the slot
+    if (Math.abs(nx - c.px) > 0.01 || Math.abs(ny - c.py) > 0.01) {
+      c.px = nx; c.py = ny; el.setAttribute('x', nx); el.setAttribute('y', ny);
+      for (const ts of el.children) if (ts.tagName === 'tspan') ts.setAttribute('x', nx);
+    }
+  });
   const prio = b => (b === hoverMain ? 1e6 : 0) + (b === selected ? 5e5 : 0) + (hoverSet && hoverSet.has(b.i) ? 1e4 : 0) + b.prio;
   live.sort((a, b) => prio(b) - prio(a));
   const dimOthers = !!hoverSet;
@@ -465,7 +503,7 @@ function openCard(b) {
   const eraChip = b.era ? `<span class="chip era" title="Era of first publication">${esc(b.era)}</span>` : '';
   let status;
   if (b.ex === 'c') status = '<b>Currently reading</b>';
-  else if (b.dr) status = 'Read <b>' + esc(fmtDate(b.dr)) + '</b>' + (b.rc > 1 ? ` <span class="mute">(×${b.rc})</span>` : '');
+  else if (b.dr) { const ds = (b.drs && b.drs.length ? b.drs : [b.dr]); status = 'Read <b>' + ds.map(d => esc(fmtDate(d))).join('</b>, <b>') + '</b>' + (b.rc > ds.length ? ` <span class="mute">(×${b.rc})</span>` : ''); }
   else status = 'Read <span class="mute">— no date logged</span>' + (b.da ? ` <span class="mute">· shelved ${esc(fmtDate(b.da))}</span>` : '');
   card.innerHTML = `<button class="close" aria-label="Close">✕</button>
     <div class="kind"><span class="sw" style="background:${k.color}"></span>${esc(k.k)}${b.r >= 5 ? '<span class="badge gold">favourite</span>' : ''}${b.ex === 'c' ? '<span class="badge">now reading</span>' : ''}</div>
